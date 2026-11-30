@@ -7,6 +7,7 @@
   "scripts": {
     "build": "tsc",
     "prepublishOnly": "npm run build",
+    "test": "TS_NODE_PROJECT=tsconfig.test.json TS_NODE_TRANSPILE_ONLY=true mocha",
     "clean": "rm -rf dist",
     "rebuild": "npm run clean && npm run build"
   },
@@ -86,10 +87,13 @@
     "@types/fs-extra": "^11.0.0",
     "@types/js-yaml": "^4.0.9",
     "@types/jsonwebtoken": "^9.0.0",
+    "@types/mocha": "^10.0.10",
     "@types/node": "^20.0.0",
     "@types/request": "^2.48.0",
     "@types/swagger-ui-express": "^4.1.8",
     "@types/uuid": "^9.0.0",
+    "mocha": "^12.0.3",
+    "ts-node": "^10.9.2",
     "typescript": "^5.0.0"
   }
 }
