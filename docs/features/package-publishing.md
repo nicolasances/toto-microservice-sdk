@@ -9,7 +9,7 @@ The SDK is distributed as two independently versioned packages, both named `toto
 | Node | npm | `node/package.json` |
 | Python | PyPI | `python/pyproject.toml` (mirrored in `python/setup.py`) |
 
-Publishing is automated by a GitHub Actions workflow. Releasing a new version only requires bumping the version and pushing to `main`.
+Publishing is automated by the GitHub Actions workflow `.github/workflows/publish.yml`. Releasing a new version only requires bumping the version and pushing to `main`.
 
 > Status: intended behaviour. Until the workflow exists, publishing is manual (see `node/docs/buildpublish.md` and `python/docs/buildpublish.md`).
 
@@ -47,8 +47,16 @@ CI does not store any long-lived registry token. Both registries are configured 
 
 ### One-time setup (manual, by the package owner)
 
-- **PyPI:** in the `totoms` project settings, add a trusted publisher for GitHub repo `nicolasances/toto-microservice-sdk` and the publishing workflow file.
-- **npm:** in the `totoms` package settings, add a trusted publisher for the same repo and workflow file.
+On both PyPI (`totoms` project settings) and npm (`totoms` package settings), add a trusted publisher with:
+
+| Field | Value |
+|---|---|
+| Owner / organization | `nicolasances` |
+| Repository | `toto-microservice-sdk` |
+| Workflow filename | `publish.yml` (filename only; the file lives in `.github/workflows/`) |
+| Environment name | *(leave empty)* |
+
+No GitHub environment is used: publishing must happen automatically on push to `main`, without a manual approval step. If an environment is ever added (e.g. to require approvals), it must be set both in the registry settings and as `environment:` on the publish job, otherwise the registry rejects the publish.
 
 Refer to each registry's documentation for exact steps and minimum tool versions.
 
