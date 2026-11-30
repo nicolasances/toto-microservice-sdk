@@ -97,50 +97,7 @@ export class Validator {
 
         if (!authorizationHeader) throw new ValidationError(401, "No Authorization Header provided")
 
-        // Decode the JWT token
-        const decodedToken = decodeJWT(String(authorizationHeader))
-
-        // Retrieve the auth provider from the JWT Token
-        const authProvider = getAuthProvider(decodedToken);
-
-        if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Auth Provider: [${authProvider}]`)
-
-        // Retrieve the audience that the token will be validated against
-        // That is the audience that is expected to be found in the token
-        const expectedAudience = this.config.getExpectedAudience();
-
-        if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Expected Audience: [${expectedAudience}]`)
-
-        if (authProvider.toLowerCase() == AUTH_PROVIDERS.toto) {
-
-          if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Using Toto Auth Provider]. Verifying token`);
-
-          // Get the Toto JWT signing key
-          const key = this.config.getSigningKey();
-
-          // Verify the token using jsonwebtoken
-          const jwtPayload = jwt.verify(extractTokenFromAuthHeader(String(authorizationHeader)), key) as any;
-
-          return {
-            email: jwtPayload.user,
-            authProvider: jwtPayload.authProvider,
-            userId: jwtPayload.user
-          }
-
-        }
-        else if (authProvider.toLowerCase() == AUTH_PROVIDERS.google) {
-
-          if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Using Google Auth Provider`)
-
-          const googleAuthCheckResult = await googleAuthCheck(cid, authorizationHeader, String(expectedAudience), logger, this.debugMode)
-
-          if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - UserContext created by Google Auth Check: [${JSON.stringify(googleAuthCheck)}]`)
-
-          return googleAuthCheckResult;
-        }
-        else {
-          if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - UserContext will be null as no Auth Provider could be determined.`)
-        }
+        return await this.authenticate(String(authorizationHeader), cid, logger);
 
       }
 
@@ -148,6 +105,70 @@ export class Validator {
 
     return undefined
 
+  }
+
+  /**
+   * Authenticates the request based on the Authorization header.
+   *
+   * Rules:
+   * - Only the "toto" and "google" auth providers are supported. Any other provider is rejected.
+   * - Any failure while decoding or verifying the token (malformed, bad signature, expired, ...) is rejected.
+   * - All rejections are ValidationErrors with code 401.
+   *
+   * @param {string} authorizationHeader - the value of the Authorization header
+   * @param {string} cid - the correlation id
+   * @param {Logger} logger - the toto logger
+   *
+   * @returns {Promise<UserContext>} the user context extracted from the verified token
+   */
+  private async authenticate(authorizationHeader: string, cid: string, logger: Logger): Promise<UserContext> {
+
+    try {
+
+      // Decode the JWT token
+      const decodedToken = decodeJWT(authorizationHeader);
+
+      // Retrieve the auth provider from the JWT Token
+      const authProvider = getAuthProvider(decodedToken).toLowerCase();
+
+      if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Auth Provider: [${authProvider}]`)
+
+      if (authProvider === AUTH_PROVIDERS.toto) {
+
+        if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Using Toto Auth Provider. Verifying token`);
+
+        // Verify the token using the Toto JWT signing key
+        const jwtPayload = jwt.verify(extractTokenFromAuthHeader(authorizationHeader), this.config.getSigningKey()) as any;
+
+        return { email: jwtPayload.user, authProvider: jwtPayload.authProvider, userId: jwtPayload.user };
+      }
+
+      if (authProvider === AUTH_PROVIDERS.google) {
+
+        if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Using Google Auth Provider`)
+
+        // The audience that the token is expected to carry
+        const expectedAudience = this.config.getExpectedAudience();
+
+        if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Expected Audience: [${expectedAudience}]`)
+
+        const googleUserContext = await googleAuthCheck(cid, authorizationHeader, String(expectedAudience), logger, this.debugMode);
+
+        if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - UserContext created by Google Auth Check: [${JSON.stringify(googleUserContext)}]`)
+
+        return googleUserContext;
+      }
+
+    } catch (error) {
+
+      if (error instanceof ValidationError) throw error;
+
+      if (this.debugMode === true) logger.compute(cid, `[Validator Debug] - Token validation failed: ${error}`)
+
+      throw new ValidationError(401, "Invalid authorization token");
+    }
+
+    throw new ValidationError(401, "Unsupported auth provider");
   }
 }
 
