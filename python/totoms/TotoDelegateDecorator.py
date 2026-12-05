@@ -2,6 +2,7 @@ from fastapi import Request
 from totoms.TotoLogger import TotoLogger
 from totoms.TotoMicroservice import TotoMicroservice
 from totoms.TotoTokenVerifier import TotoTokenVerifier
+from totoms.model.PathOptions import PathOptions
 from totoms.model.ExecutionContext import ExecutionContext
 from totoms.model.TotoConfig import TotoControllerConfig
 from totoms.model.UserContext import UserContext
@@ -40,7 +41,7 @@ def toto_delegate(dlg):
         cid, _ = await extract_info(request)
         
         # Validate the request
-        validation_result = await validate_request(request, config)
+        validation_result = await validate_request(request, config, getattr(request.state, 'path_options', None))
         
         if not validation_result.validation_passed: 
             return validation_result.to_fastapi_response()
@@ -49,7 +50,7 @@ def toto_delegate(dlg):
         logger.log(cid, f"Incoming API Call: {request.method} {request.url.path}")
         
         # Create a user context object
-        user_context = UserContext(validation_result.token_verification_result.user_email)
+        user_context = build_user_context(validation_result.token_verification_result)
         
         # Create an execution context object
         execution_context = ExecutionContext(
@@ -66,6 +67,12 @@ def toto_delegate(dlg):
     return decorator
 
 
+def build_user_context(verification) -> UserContext: 
+    """Creates the UserContext from a successful token verification"""
+    
+    return UserContext(verification.user_email, user_id = verification.user_id, auth_provider = verification.auth_provider, token_type = verification.token_type, scopes = verification.scopes, api_key_id = verification.api_key_id, api_key_type = verification.api_key_type)
+
+
 async def extract_info(request: Request) :
     """Extracts needed info from the request
     
@@ -80,7 +87,7 @@ async def extract_info(request: Request) :
 
     return cid, auth_header
 
-async def validate_request(request: Request, config: TotoControllerConfig) -> ValidationResult: 
+async def validate_request(request: Request, config: TotoControllerConfig, path_options: PathOptions = None) -> ValidationResult: 
     """ Validates the core request data that is mandatory for any call
 
     Args:
@@ -112,15 +119,15 @@ async def validate_request(request: Request, config: TotoControllerConfig) -> Va
         return throw_validation_error(cid, 400, "Authorization header does not contain a Bearer token")
     
     # Verify the token
-    token_verification = TotoTokenVerifier(config, cid = cid).verify_token(auth_header_tokens[1])
+    token_verification = TotoTokenVerifier(config, cid = cid).verify_token(auth_header_tokens[1], path_options)
     
     if token_verification.code != 200: 
-        return throw_validation_error(cid, token_verification.code, token_verification.message)
+        return throw_validation_error(cid, token_verification.code, token_verification.message, subcode = token_verification.subcode)
     
     return ValidationResult(True, token_verification_result=token_verification)
     
     
-def throw_validation_error(cid: str, code: int, message: str, additional_log: str = None, logger: TotoLogger = TotoLogger(None)): 
+def throw_validation_error(cid: str, code: int, message: str, additional_log: str = None, subcode: str = None, logger: TotoLogger = TotoLogger(None)): 
     """ Generates a validation error
 
     Args:
@@ -131,4 +138,4 @@ def throw_validation_error(cid: str, code: int, message: str, additional_log: st
     """
     logger.log(cid, additional_log if additional_log is not None else message)
     
-    return ValidationResult(False, error_code = code, error_message = message, cid = cid)
+    return ValidationResult(False, error_code = code, error_message = message, cid = cid, error_subcode = subcode)

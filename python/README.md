@@ -129,6 +129,20 @@ def get_microservice_config() -> TotoMicroserviceConfiguration:
 
 The microservice will start a FastAPI application with all registered endpoints available at the specified base path.
 
+#### Open an endpoint to API Keys (scopes)
+
+Endpoints can be called with **API Keys**: JWTs issued for a specific purpose that carry a list of scopes (see [API Keys](../docs/features/api-keys.md) for the token contract). Declare which scopes open an endpoint through `PathOptions.scopes`:
+
+```python
+APIEndpoint(method="GET", path="/expenses", delegate=get_expenses, options=PathOptions(scopes=["expenses:read"]))
+```
+
+- Matching is **any-of**: the API Key must hold at least one of the scopes declared on the path.
+- **Deny by default**: an API Key calling an endpoint with no `scopes` gets a `403` (subcode `insufficient-scope`). Invalid, expired or malformed API Keys get a `401`.
+- Scopes only apply to API Keys. User, Google and `toto-service` tokens behave as before.
+
+Delegates can inspect the caller through the optional `UserContext` fields `token_type` (`"apikey"` for API Keys), `scopes`, `api_key_id` (the `jti`) and `api_key_type` (`"user"` or `"service"`). For API Keys `user_id` is the `sub` claim; `email` equals `sub` for user keys and is empty for service keys.
+
 ---
 ### 3.2. Use a Message Bus
 
