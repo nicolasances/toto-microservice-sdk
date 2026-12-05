@@ -223,7 +223,19 @@ export class TotoAPIController {
             logger.apiIn(req.headers['x-correlation-id'], 'POST', correctedPath);
 
             // Validating
-            const userContext = await validator.validate(req);
+            let userContext;
+
+            try {
+                userContext = await validator.validate(req, options);
+            } catch (error) {
+
+                logger.compute(String(req.headers['x-correlation-id']), `${error}`, "error");
+
+                if (error instanceof ValidationError) res.status(error.code).type("application/json").send(error);
+                else res.status(500).type("application/json").send(error);
+
+                return;
+            }
 
             let fstream;
             let filename: string;

@@ -137,14 +137,31 @@ class TotoAPIController:
         # Apply base path if configured and not ignored
         corrected_path = self._apply_base_path(endpoint.path, options)
         
+        # Make the path options (e.g. scopes) available to the delegate decorator through the request state
+        delegate = self._with_path_options(endpoint.delegate, options or endpoint.options)
+        
         # Register with FastAPI
         self.app.add_api_route(
             corrected_path,
-            endpoint.delegate,
+            delegate,
             methods=[endpoint.method]
         )
         
         self.logger.log("INIT", f"Registered API path: {endpoint.method} {corrected_path}")
+        
+    def _with_path_options(self, delegate: Callable, options: Optional[PathOptions]) -> Callable:
+        """
+        Wraps a delegate so that the path options are stored in the request state before the delegate runs.
+        """
+        if options is None:
+            return delegate
+        
+        async def delegate_with_options(request: Request):
+            request.state.path_options = options
+            
+            return await delegate(request)
+        
+        return delegate_with_options
         
     def _apply_base_path(self, path: str, options: Optional[PathOptions] = None) -> str:
         """

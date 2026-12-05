@@ -97,7 +97,11 @@ export class Validator {
 
         if (!authorizationHeader) throw new ValidationError(401, "No Authorization Header provided")
 
-        return await this.authenticate(String(authorizationHeader), cid, logger);
+        const userContext = await this.authenticate(String(authorizationHeader), cid, logger);
+
+        this.enforceScopes(userContext, options);
+
+        return userContext;
 
       }
 
@@ -105,6 +109,58 @@ export class Validator {
 
     return undefined
 
+  }
+
+  /**
+   * Builds the UserContext for an (already signature-verified) API Key.
+   *
+   * Rules:
+   * - keyType, sub, jti, exp and scopes are required. keyType must be "user" or "service".
+   * - For user keys, email = sub. For service keys, email is empty.
+   *
+   * @param {any} jwtPayload - the verified payload of the API Key
+   *
+   * @returns {UserContext} the user context of the API Key
+   * @throws {ValidationError} 401 if the API Key is malformed
+   */
+  private buildApiKeyContext(jwtPayload: any): UserContext {
+
+    const validScopes = Array.isArray(jwtPayload.scopes) && jwtPayload.scopes.every((scope: any) => typeof scope === "string");
+    const validKeyType = jwtPayload.keyType === "user" || jwtPayload.keyType === "service";
+
+    if (!validKeyType || !validScopes || !jwtPayload.sub || !jwtPayload.jti || jwtPayload.exp == null) throw new ValidationError(401, "Invalid API Key");
+
+    return {
+      userId: jwtPayload.sub,
+      email: jwtPayload.keyType === "user" ? jwtPayload.sub : "",
+      authProvider: jwtPayload.authProvider,
+      tokenType: "apikey",
+      scopes: jwtPayload.scopes,
+      apiKeyId: jwtPayload.jti,
+      apiKeyType: jwtPayload.keyType
+    };
+  }
+
+  /**
+   * Enforces the scopes of the path on API Keys. Other callers are not affected.
+   *
+   * Rules:
+   * - Deny by default: an API Key on a path with no scopes is rejected.
+   * - Any-of matching: the API Key needs at least one of the scopes declared on the path.
+   *
+   * @param {UserContext} userContext - the authenticated caller
+   * @param {TotoPathOptions} options - the options of the path
+   *
+   * @throws {ValidationError} 403 insufficient-scope
+   */
+  private enforceScopes(userContext: UserContext, options?: TotoPathOptions): void {
+
+    if (userContext.tokenType !== "apikey") return;
+
+    const pathScopes = options?.scopes ?? [];
+    const hasMatchingScope = pathScopes.some(scope => userContext.scopes?.includes(scope));
+
+    if (!hasMatchingScope) throw new ValidationError(403, "The API Key does not have a scope that allows this operation", "insufficient-scope");
   }
 
   /**
@@ -139,6 +195,8 @@ export class Validator {
 
         // Verify the token using the Toto JWT signing key
         const jwtPayload = jwt.verify(extractTokenFromAuthHeader(authorizationHeader), this.config.getSigningKey()) as any;
+
+        if (jwtPayload.type === "apikey") return this.buildApiKeyContext(jwtPayload);
 
         return { email: jwtPayload.user, authProvider: jwtPayload.authProvider, userId: jwtPayload.user };
       }

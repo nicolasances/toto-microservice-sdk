@@ -4,6 +4,14 @@ export interface TotoPathOptions {
      * Allows to override the auth configuration on a path level
      */
     noAuth?: boolean, 
+
+    /**
+     * Scopes that open this path to API Keys. Matching is any-of: the API Key must hold at least one of them.
+     * API Keys can never call a path that declares no scopes. Scopes do not restrict other callers (user, Google, toto-service tokens).
+     * Convention: <resource>:<action>, e.g. "expenses:read"
+     */
+    scopes?: string[],
+
     /**
      * Only for stream GET paths, allows to set the content type of the response
      */
