@@ -195,6 +195,32 @@ const config: TotoMicroserviceConfiguration = {
 };
 ```
 
+#### Open an Endpoint to API Keys (scopes)
+
+Endpoints can be called with **API Keys**: JWTs issued for a specific purpose that carry a list of scopes (see [API Keys](../docs/features/api-keys.md) for the token contract). Declare which scopes open an endpoint through the `scopes` path option:
+
+```typescript
+apiEndpoints: [
+    { method: 'GET', path: '/expenses', delegate: GetExpensesDelegate, options: { scopes: ['expenses:read'] } }
+]
+```
+
+- Matching is **any-of**: the API Key must hold at least one of the scopes declared on the path.
+- **Deny by default**: an API Key calling an endpoint with no `scopes` gets a `403` (`insufficient-scope`). Invalid, expired or malformed API Keys get a `401`.
+- Scopes only apply to API Keys. User, Google and `toto-service` tokens behave as before.
+- The same option works on `streamGET` and `fileUploadPath`.
+
+Delegates can inspect the caller through the optional `UserContext` fields:
+
+| Field | Description |
+| ----- | ----------- |
+| `tokenType` | `"apikey"` for API Keys, undefined otherwise |
+| `scopes` | the scopes held by the API Key |
+| `apiKeyId` | the `jti` of the API Key |
+| `apiKeyType` | `"user"` or `"service"` (the `keyType` claim) |
+
+For API Keys `userId` is the `sub` claim. `email` equals `sub` for user keys and is empty for service keys.
+
 #### Exposing the OpenAPI Spec through Swagger UI
 **If you have** an OpenAPI Spec defined for your microservice, you can expose it through Swagger UI. <br>
 To do that, you need to add the following to your `TotoMicroserviceConfiguration`, in the `apiConfiguration` section: 
